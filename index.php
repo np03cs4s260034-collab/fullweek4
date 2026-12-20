@@ -1,13 +1,49 @@
 <?php
 require __DIR__ . '/connect.php';
 
-$stmt = $pdo->prepare(
-    'SELECT r.ResourceID, r.Title, r.ResourceType, r.URL, r.ResourceImage,
-            c.CourseName
-     FROM `Resource` r
-     LEFT JOIN Course c ON c.CourseID = r.CourseID
-     ORDER BY r.ResourceID DESC'
-);
+$types = ['PDF', 'Video', 'Link'];
+
+$search  = trim($_GET['q'] ?? '');
+$filter  = trim($_GET['filter'] ?? '');
+$page    = max(1, (int) ($_GET['page'] ?? 1));
+$perPage = 10;
+
+if (!in_array($filter, $types, true)) {
+    $filter = '';
+}
+
+$where  = [];
+$params = [];
+
+if ($search !== '') {
+    $where[] = 'r.Title LIKE :search';
+    $params['search'] = '%' . $search . '%';
+}
+if ($filter !== '') {
+    $where[] = 'r.ResourceType = :filter';
+    $params['filter'] = $filter;
+}
+
+$whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+$fromSql  = ' FROM `Resource` r LEFT JOIN Course c ON c.CourseID = r.CourseID';
+
+$count = $pdo->prepare('SELECT COUNT(*)' . $fromSql . $whereSql);
+$count->execute($params);
+$totalRecords = (int) $count->fetchColumn();
+$totalPages   = max(1, (int) ceil($totalRecords / $perPage));
+$page   = min($page, $totalPages);
+$offset = ($page - 1) * $perPage;
+
+$sql = 'SELECT r.ResourceID, r.Title, r.ResourceType, r.URL, r.ResourceImage, c.CourseName'
+     . $fromSql . $whereSql
+     . ' ORDER BY r.ResourceID DESC LIMIT :limit OFFSET :offset';
+
+$stmt = $pdo->prepare($sql);
+foreach ($params as $key => $value) {
+    $stmt->bindValue(':' . $key, $value);
+}
+$stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+$stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 $stmt->execute();
 $rows = $stmt->fetchAll();
 ?>
@@ -41,6 +77,25 @@ $rows = $stmt->fetchAll();
 
       <section id="courses">
         <h2>Resources</h2>
+
+        <form method="get" action="index.php">
+          <input type="search" name="q" placeholder="Search by title"
+                 value="<?= htmlspecialchars($search) ?>">
+
+          <select name="filter">
+            <option value="">All types</option>
+            <?php foreach ($types as $t): ?>
+              <option value="<?= htmlspecialchars($t) ?>"
+                <?= $filter === $t ? 'selected' : '' ?>>
+                <?= htmlspecialchars($t) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+
+          <button type="submit">Search</button>
+          <a href="index.php">Reset</a>
+        </form>
+
         <div class="cards">
           <?php if (!$rows): ?>
             <p>No records found.</p>
@@ -59,7 +114,6 @@ $rows = $stmt->fetchAll();
                 <?php endif; ?>
               </p>
               <p><a href="<?= htmlspecialchars($row['URL']) ?>" target="_blank" rel="noopener">Open resource</a></p>
-              <span><?= htmlspecialchars($row['ResourceType']) ?></span>
 
               <p>
                 <a href="edit.php?id=<?= (int) $row['ResourceID'] ?>">Edit</a> |
@@ -68,6 +122,22 @@ $rows = $stmt->fetchAll();
             </article>
           <?php endforeach; ?>
         </div>
+
+        <nav class="pagination">
+          <?php
+          for ($i = 1; $i <= $totalPages; $i++) {
+              $linkParams = ['page' => $i];
+              if ($search !== '') {
+                  $linkParams['q'] = $search;
+              }
+              if ($filter !== '') {
+                  $linkParams['filter'] = $filter;
+              }
+              $pageUrl = 'index.php?' . http_build_query($linkParams);
+              echo '<a href="' . htmlspecialchars($pageUrl) . '">' . $i . '</a> ';
+          }
+          ?>
+        </nav>
       </section>
 
       <section id="media">

@@ -7,7 +7,9 @@ if ($id === false || $id < 1) {
     exit;
 }
 
-$stmt = $pdo->prepare('SELECT ResourceID, Title FROM `Resource` WHERE ResourceID = :id');
+$stmt = $pdo->prepare(
+    'SELECT ResourceID, Title, ResourceImage FROM `Resource` WHERE ResourceID = :id'
+);
 $stmt->execute(['id' => $id]);
 $record = $stmt->fetch();
 if (!$record) {
@@ -19,6 +21,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $del = $pdo->prepare('DELETE FROM `Resource` WHERE ResourceID = :id');
         $del->execute(['id' => $id]);
+
+        // Remove the image file after the DELETE worked
+        if (!empty($record['ResourceImage'])) {
+            $path = __DIR__ . '/uploads/' . basename($record['ResourceImage']);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
         header('Location: index.php');
         exit;
     } catch (PDOException $e) {
