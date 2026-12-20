@@ -1,27 +1,15 @@
 <?php
-$featuredCourses = [
-  [
-    "title" => "HTML Foundations",
-    "description" => "Structure pages with semantic elements.",
-    "image" => "images/card-1.svg",
-    "alt" => "HTML course banner",
-    "category" => ["Level" => "Beginner", "Length" => 6]
-  ],
-  [
-    "title" => "CSS Layout",
-    "description" => "Flexbox, Grid and responsive design.",
-    "image" => "images/card-2.svg",
-    "alt" => "CSS course banner",
-    "category" => ["Level" => "Beginner", "Length" => 4]
-  ],
-  [
-    "title" => "Study Skills",
-    "description" => "Plan your week and revise effectively.",
-    "image" => "images/card-3.svg",
-    "alt" => "Study skills banner",
-    "category" => ["Level" => "Intermediate", "Length" => 1]
-  ]
-];
+require __DIR__ . '/connect.php';
+
+$stmt = $pdo->prepare(
+    'SELECT r.ResourceID, r.Title, r.ResourceType, r.URL, r.ResourceImage,
+            c.CourseName
+     FROM `Resource` r
+     LEFT JOIN Course c ON c.CourseID = r.CourseID
+     ORDER BY r.ResourceID DESC'
+);
+$stmt->execute();
+$rows = $stmt->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -39,7 +27,8 @@ $featuredCourses = [
   </header>
 
   <nav class="site-nav">
-    <a href="#courses">Courses</a>
+    <a href="#courses">Resources</a>
+    <a href="add.php">Add Resource</a>
     <a href="#media">Watch &amp; Listen</a>
     <a href="#tips">Study Tips</a>
     <a href="#news">Announcements</a>
@@ -51,14 +40,31 @@ $featuredCourses = [
     <main>
 
       <section id="courses">
-        <h2>Courses</h2>
+        <h2>Resources</h2>
         <div class="cards">
-          <?php foreach ($featuredCourses as $course): ?>
+          <?php if (!$rows): ?>
+            <p>No records found.</p>
+          <?php endif; ?>
+
+          <?php foreach ($rows as $row): ?>
             <article class="card">
-              <img src="<?= $course["image"] ?>" alt="<?= $course["alt"] ?>">
-              <h3><?= $course["title"] ?></h3>
-              <p><?= $course["description"] ?></p>
-              <span><?= $course["category"]["Level"] ?></span>
+              <?php if (!empty($row['ResourceImage'])): ?>
+                <img src="uploads/<?= rawurlencode($row['ResourceImage']) ?>" alt="">
+              <?php endif; ?>
+              <h3><?= htmlspecialchars($row['Title']) ?></h3>
+              <p>
+                <?= htmlspecialchars($row['ResourceType']) ?>
+                <?php if (!empty($row['CourseName'])): ?>
+                  &middot; <?= htmlspecialchars($row['CourseName']) ?>
+                <?php endif; ?>
+              </p>
+              <p><a href="<?= htmlspecialchars($row['URL']) ?>" target="_blank" rel="noopener">Open resource</a></p>
+              <span><?= htmlspecialchars($row['ResourceType']) ?></span>
+
+              <p>
+                <a href="edit.php?id=<?= (int) $row['ResourceID'] ?>">Edit</a> |
+                <a href="delete.php?id=<?= (int) $row['ResourceID'] ?>">Delete</a>
+              </p>
             </article>
           <?php endforeach; ?>
         </div>
@@ -106,7 +112,7 @@ $featuredCourses = [
 
   <footer class="site-footer">
     <div><h3>LearnHub</h3><p>Built for 5CS045.</p></div>
-    <div><h3>Links</h3><p><a href="#courses">Courses</a></p></div>
+    <div><h3>Links</h3><p><a href="#courses">Resources</a></p></div>
     <div><h3>Contact</h3><p>help@learnhub.example</p></div>
   </footer>
 
