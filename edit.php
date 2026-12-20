@@ -1,14 +1,30 @@
 <?php
 require __DIR__ . '/connect.php';
 
+$id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
+if ($id === false || $id < 1) {
+    header('Location: index.php');
+    exit;
+}
+
+$stmt = $pdo->prepare(
+    'SELECT ResourceID, Title, ResourceType, URL, CourseID, ResourceImage
+     FROM `Resource` WHERE ResourceID = :id'
+);
+$stmt->execute(['id' => $id]);
+$record = $stmt->fetch();
+if (!$record) {
+    exit('Record not found.');
+}
+
 $errors = [];
-$title = '';
-$type = '';
-$url = '';
-$courseId = '';
-$currentImage = null;
+$title = $record['Title'];
+$type = $record['ResourceType'];
+$url = $record['URL'];
+$courseId = $record['CourseID'];
+$currentImage = $record['ResourceImage'];
 $types = ['PDF', 'Video', 'Link'];
-$buttonText = 'Add';
+$buttonText = 'Save changes';
 
 $stmt = $pdo->prepare('SELECT CourseID, CourseName FROM Course ORDER BY CourseName');
 $stmt->execute();
@@ -78,16 +94,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         try {
             $stmt = $pdo->prepare(
-                'INSERT INTO `Resource` (Title, ResourceType, URL, UploadDate, CourseID, ResourceImage)
-                 VALUES (:title, :type, :url, CURDATE(), :course_id, :image)'
+                'UPDATE `Resource`
+                 SET Title = :title,
+                     ResourceType = :type,
+                     URL = :url,
+                     CourseID = :course_id,
+                     ResourceImage = COALESCE(:image, ResourceImage)
+                 WHERE ResourceID = :id'
             );
             $stmt->execute([
                 'title'     => $title,
                 'type'      => $type,
                 'url'       => $url,
                 'course_id' => $courseIdInt,
-                'image'     => $imageFile, // NULL when no file was chosen
+                'image'     => $imageFile, // NULL keeps the current image
+                'id'        => $id,
             ]);
+
+            // Remove the old file after the new one is saved
+            if ($imageFile !== null && !empty($record['ResourceImage'])) {
+                $oldPath = __DIR__ . '/uploads/' . basename($record['ResourceImage']);
+                if (is_file($oldPath)) {
+                    unlink($oldPath);
+                }
+            }
+
             header('Location: index.php');
             exit;
         } catch (PDOException $e) {
@@ -98,8 +129,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'The record could not be saved. Please try again.';
         }
     }
-}
-?>
 }
 ?>
 <!DOCTYPE html>
